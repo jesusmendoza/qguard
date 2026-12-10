@@ -75,17 +75,21 @@ def scan_path(
     fail_on: RiskLevel | None = typer.Option(
         None, "--fail-on", help="Exit with code 1 if any finding meets or exceeds this severity."
     ),
+    exclude: list[str] = typer.Option(
+        [], "--exclude", "-e", help="Path substring to exclude (can be passed multiple times)."
+    ),
 ) -> None:
     """Scan local files/directories for cryptographic code, PRNG misuse, certs, keys, and dependencies."""
     if not path.exists():
         err_console.print(f"[red]Path not found:[/red] {path}")
         raise typer.Exit(code=2)
 
+    excl = tuple(exclude)
     raw_findings = [
-        *scan_certificates(path),
-        *scan_python_ast(path),
-        *scan_js_ast(path),
-        *scan_dependencies(path),
+        *scan_certificates(path, exclude=excl),
+        *scan_python_ast(path, exclude=excl),
+        *scan_js_ast(path, exclude=excl),
+        *scan_dependencies(path, exclude=excl),
     ]
     evaluated = evaluate_all(raw_findings)
     _emit_report(str(path), evaluated, fmt, fail_on)

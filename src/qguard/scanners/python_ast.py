@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import ast
+import warnings
 from pathlib import Path
 
 from qguard.models import AssetType, ContextType, RawFinding
-from qguard.scanners.certs import SKIP_DIRS, _infer_context
+from qguard.scanners.certs import _infer_context, _is_excluded, iter_scannable_files
 
 SENSITIVE_KEYWORDS = (
     "token",
@@ -247,26 +248,20 @@ class _PythonCryptoVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def scan_python_ast(target: Path) -> list[RawFinding]:
+def scan_python_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]:
     """Scan a Python file or directory using the standard-library AST."""
     if not target.exists():
         return []
 
-    files: list[Path] = []
-    if target.is_file() and target.suffix == ".py":
-        files = [target]
-    elif target.is_dir():
-        for path in target.rglob("*.py"):
-            if any(part in SKIP_DIRS for part in path.parts):
-                continue
-            if path.is_file():
-                files.append(path)
-
     findings: list[RawFinding] = []
-    for file_path in sorted(files):
+    for file_path in iter_scannable_files(target, {".py"}):
+        if _is_excluded(file_path, exclude):
+            continue
         try:
             source = file_path.read_text(encoding="utf-8")
-            tree = ast.parse(source, filename=str(file_path))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(source, filename=str(file_path))
         except (OSError, SyntaxError, UnicodeDecodeError):
             continue
 

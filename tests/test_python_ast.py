@@ -61,3 +61,22 @@ random.seed(42)
     assert len(findings) == 1
     assert findings[0].asset_type == AssetType.RANDOMNESS
     assert findings[0].algorithm == "MT19937-FixedSeed"
+
+
+def test_silences_syntax_warning_and_respects_exclude(tmp_path: Path, recwarn) -> None:  # type: ignore[no-untyped-def]
+    vendor_dir = tmp_path / "vendor" / "web2py"
+    vendor_dir.mkdir(parents=True)
+    legacy = vendor_dir / "legacy.py"
+    legacy.write_text(
+        'import hashlib\nPATTERN = "\\d+\\w+"\nDIGEST = hashlib.md5(b"x").hexdigest()\n',
+        encoding="utf-8",
+    )
+
+    # Without exclude: should parse without emitting SyntaxWarning
+    findings = scan_python_ast(tmp_path)
+    assert len(findings) == 1
+    assert not [w for w in recwarn if issubclass(w.category, SyntaxWarning)]
+
+    # With exclude: should skip vendor/web2py
+    excluded_findings = scan_python_ast(tmp_path, exclude=("vendor/web2py",))
+    assert excluded_findings == []

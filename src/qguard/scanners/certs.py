@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 from cryptography import x509
@@ -11,7 +13,25 @@ from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, r
 from qguard.models import AssetType, ContextType, RawFinding
 
 CERT_EXTENSIONS = {".pem", ".crt", ".cer", ".der", ".key"}
-SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build"}
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".cache", "target"}
+
+
+def iter_scannable_files(target: Path, extensions: set[str] | None = None) -> Iterator[Path]:
+    """Yield files under target, pruning SKIP_DIRS before descending into them."""
+    if target.is_file():
+        if extensions is None or target.suffix.lower() in extensions:
+            yield target
+        return
+
+    for root, dirs, files in os.walk(target):
+        root_path = Path(root)
+        dirs[:] = sorted(
+            d for d in dirs if d not in SKIP_DIRS and not (root_path / d / "pyvenv.cfg").exists()
+        )
+        for name in sorted(files):
+            file_path = root_path / name
+            if extensions is None or file_path.suffix.lower() in extensions:
+                yield file_path
 
 
 def _infer_context(path: Path) -> ContextType:
@@ -113,23 +133,22 @@ def _parse_private_key(data: bytes, path: Path, context: ContextType) -> list[Ra
     ]
 
 
-def scan_certificates(target: Path) -> list[RawFinding]:
+def _is_excluded(path: Path, exclude: tuple[str, ...] = ()) -> bool:
+    if any(part in SKIP_DIRS for part in path.parts):
+        return True
+    path_str = path.as_posix()
+    return any(pattern in path_str for pattern in exclude)
+
+
+def scan_certificates(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]:
     """Scan a file or directory for X.509 certificates and private keys."""
     if not target.exists():
         return []
 
-    files: list[Path] = []
-    if target.is_file():
-        files = [target]
-    else:
-        for path in target.rglob("*"):
-            if any(part in SKIP_DIRS for part in path.parts):
-                continue
-            if path.is_file() and path.suffix.lower() in CERT_EXTENSIONS:
-                files.append(path)
-
     findings: list[RawFinding] = []
-    for file_path in sorted(files):
+    for file_path in iter_scannable_files(target, CERT_EXTENSIONS):
+        if _is_excluded(file_path, exclude):
+            continue
         try:
             data = file_path.read_bytes()
         except OSError:

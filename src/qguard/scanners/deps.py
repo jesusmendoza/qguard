@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 from qguard.models import AssetType, ContextType, RawFinding
-from qguard.scanners.certs import SKIP_DIRS
+from qguard.scanners.certs import _is_excluded, iter_scannable_files
 
 # Curated table of cryptographic packages and their PQC readiness notes
 CRYPTO_PACKAGES: dict[str, tuple[str, str]] = {
@@ -112,23 +112,15 @@ def _scan_package_json(path: Path) -> list[RawFinding]:
     return findings
 
 
-def scan_dependencies(target: Path) -> list[RawFinding]:
+def scan_dependencies(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]:
     """Scan a file or directory for cryptographic dependencies in manifests."""
     if not target.exists():
         return []
 
-    files: list[Path] = []
-    if target.is_file():
-        files = [target]
-    else:
-        for path in target.rglob("*"):
-            if any(part in SKIP_DIRS for part in path.parts):
-                continue
-            if path.is_file():
-                files.append(path)
-
     findings: list[RawFinding] = []
-    for file_path in sorted(files):
+    for file_path in iter_scannable_files(target):
+        if _is_excluded(file_path, exclude):
+            continue
         name = file_path.name
         if name == "pyproject.toml":
             findings.extend(_scan_pyproject(file_path))

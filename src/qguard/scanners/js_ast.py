@@ -10,7 +10,7 @@ import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
 from qguard.models import AssetType, ContextType, RawFinding
-from qguard.scanners.certs import SKIP_DIRS, _infer_context
+from qguard.scanners.certs import _infer_context, _is_excluded, iter_scannable_files
 from qguard.scanners.python_ast import JWT_ASYMMETRIC_ALGOS, _has_sensitive_keyword
 
 JS_EXTENSIONS = {".js", ".mjs", ".cjs", ".jsx"}
@@ -169,24 +169,16 @@ def _analyze_call(
     return None
 
 
-def scan_js_ast(target: Path) -> list[RawFinding]:
+def scan_js_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]:
     """Scan JS/TS files or directories using tree-sitter."""
     if not target.exists():
         return []
 
-    files: list[Path] = []
     all_exts = JS_EXTENSIONS | TS_EXTENSIONS | TSX_EXTENSIONS
-    if target.is_file() and target.suffix.lower() in all_exts:
-        files = [target]
-    elif target.is_dir():
-        for path in target.rglob("*"):
-            if any(part in SKIP_DIRS for part in path.parts):
-                continue
-            if path.is_file() and path.suffix.lower() in all_exts:
-                files.append(path)
-
     findings: list[RawFinding] = []
-    for file_path in sorted(files):
+    for file_path in iter_scannable_files(target, all_exts):
+        if _is_excluded(file_path, exclude):
+            continue
         lang = _get_language(file_path)
         if lang is None:
             continue
