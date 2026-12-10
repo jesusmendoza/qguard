@@ -1,5 +1,5 @@
 [project]
-name = "qguard"
+name = "qguard-pqc"
 version = "0.1.0"
 description = "Post-Quantum Cryptography (PQC) readiness & entropy scanner for codebases, certificates, and TLS endpoints."
 readme = "README.md"
