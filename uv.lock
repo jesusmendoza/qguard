@@ -438,7 +438,7 @@ wheels = [
 ]
 
 [[package]]
-name = "qguard"
+name = "qguard-pqc"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
