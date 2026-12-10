@@ -1,0 +1,49 @@
+[project]
+name = "qguard"
+version = "0.1.0"
+description = "Post-Quantum Cryptography (PQC) readiness & entropy scanner for codebases, certificates, and TLS endpoints."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Armando" },
+    { name = "Dr. Roberto Zamora" },
+]
+dependencies = [
+    "cryptography>=43.0.0",
+    "pydantic>=2.9.0",
+    "rich>=13.9.0",
+    "tree-sitter>=0.23.0",
+    "tree-sitter-javascript>=0.23.0",
+    "tree-sitter-typescript>=0.23.0",
+    "typer>=0.12.0",
+]
+
+[project.scripts]
+qguard = "qguard.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.7.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/qguard"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
