@@ -14,6 +14,7 @@ from qguard.reporters import render_json, render_markdown, render_sarif, render_
 from qguard.risk import compute_readiness_score, count_by_severity, evaluate_all
 from qguard.scanners.certs import scan_certificates
 from qguard.scanners.deps import scan_dependencies
+from qguard.scanners.go_ast import scan_go_ast
 from qguard.scanners.js_ast import scan_js_ast
 from qguard.scanners.python_ast import scan_python_ast
 from qguard.scanners.tls import scan_tls_endpoint
@@ -92,6 +93,7 @@ def scan_path(
         *scan_certificates(path, exclude=excl),
         *scan_python_ast(path, exclude=excl),
         *scan_js_ast(path, exclude=excl),
+        *scan_go_ast(path, exclude=excl),
         *scan_dependencies(path, exclude=excl),
     ]
     evaluated = evaluate_all(raw_findings)

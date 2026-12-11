@@ -45,11 +45,12 @@ Example output:
 uv run qguard scan-path .
 ```
 
-### 3. Export CBOM JSON or Markdown for CI / Pull Requests
+### 3. Export CBOM JSON, SARIF, or Markdown for CI / Pull Requests
 
 ```bash
 uv run qguard scan-path . --format json > cbom-report.json
-uv run qguard scan-path . --format markdown --fail-on high
+uv run qguard scan-path . --format sarif > qguard.sarif
+uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
 ```
 
 ### 4. Use as a GitHub Action
@@ -74,6 +75,8 @@ uv run qguard scan-path . --format markdown --fail-on high
 | **TLS (`scan-tls`)** | TLS 1.3 PQC hybrid key exchange + leaf cert | `X25519MLKEM768`, `X25519`, `RSA`, `ECDSA-secp256r1` |
 | **Certificates & Keys** | `.pem`, `.crt`, `.cer`, `.der`, `.key` | Public key algorithm, bit length, signature hash |
 | **Python AST & Entropy** | `.py` source files | `cryptography` / `PyCryptodome` / `jwt` RSA & ECC, `random.*` in auth/token flows, `random.seed(<const>)` |
+| **JS/TS (`tree-sitter`)** | `.js`, `.ts`, `.jsx`, `.tsx` | `crypto.generateKeyPair`, `jsonwebtoken`, `Math.random()` in auth/token flows |
+| **Go (`tree-sitter-go`)** | `.go` source files | `rsa.GenerateKey`, `ecdsa.GenerateKey`, `sha1`/`md5`, `math/rand` in auth/token flows |
 | **Dependencies** | `pyproject.toml`, `requirements*.txt`, `package.json` | Cryptographic libraries requiring PQC-ready upgrades |
 
 ---
