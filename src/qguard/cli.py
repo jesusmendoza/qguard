@@ -10,7 +10,7 @@ from rich.console import Console
 
 from qguard import __version__
 from qguard.models import EvaluatedFinding, RiskLevel, ScanReport
-from qguard.reporters import render_json, render_markdown, render_terminal
+from qguard.reporters import render_json, render_markdown, render_sarif, render_terminal
 from qguard.risk import compute_readiness_score, count_by_severity, evaluate_all
 from qguard.scanners.certs import scan_certificates
 from qguard.scanners.deps import scan_dependencies
@@ -30,6 +30,7 @@ class OutputFormat(StrEnum):
     TERMINAL = "terminal"
     JSON = "json"
     MARKDOWN = "markdown"
+    SARIF = "sarif"
 
 
 _SEVERITY_RANK: dict[RiskLevel, int] = {
@@ -59,6 +60,8 @@ def _emit_report(
         typer.echo(render_json(report))
     elif fmt == OutputFormat.MARKDOWN:
         typer.echo(render_markdown(report))
+    elif fmt == OutputFormat.SARIF:
+        typer.echo(render_sarif(report))
     else:
         render_terminal(report)
 

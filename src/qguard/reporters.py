@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -97,3 +99,67 @@ def render_markdown(report: ScanReport) -> str:
             f"| **{f.risk_level.value}** | {f.asset_type.value} | `{algo}` | {loc} | {f.remediation} |"
         )
     return "\n".join(lines)
+
+
+_SARIF_LEVEL: dict[RiskLevel, str] = {
+    RiskLevel.CRITICAL: "error",
+    RiskLevel.HIGH: "error",
+    RiskLevel.MEDIUM: "warning",
+    RiskLevel.LOW: "note",
+    RiskLevel.INFO: "note",
+}
+
+
+def render_sarif(report: ScanReport) -> str:
+    """Serialize ScanReport as SARIF v2.1.0 for GitHub Code Scanning."""
+    rules_by_id: dict[str, dict[str, object]] = {}
+    results: list[dict[str, object]] = []
+
+    for f in report.findings:
+        rule_id = f"qguard/{f.asset_type.value}/{f.algorithm.lower().replace(' ', '-')}"
+        if rule_id not in rules_by_id:
+            rules_by_id[rule_id] = {
+                "id": rule_id,
+                "name": f"{f.asset_type.value}:{f.algorithm}",
+                "shortDescription": {"text": f"{f.algorithm} ({f.threat_type.value})"},
+                "fullDescription": {"text": f.quantum_note},
+                "help": {"text": f.remediation},
+                "defaultConfiguration": {"level": _SARIF_LEVEL[f.risk_level]},
+            }
+
+        region: dict[str, int] = {"startLine": f.line} if f.line else {"startLine": 1}
+        results.append(
+            {
+                "ruleId": rule_id,
+                "level": _SARIF_LEVEL[f.risk_level],
+                "message": {"text": f"{f.summary}. Remediation: {f.remediation}"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": f.location},
+                            "region": region,
+                        }
+                    }
+                ],
+                "partialFingerprints": {"cbomRef": f.cbom_ref},
+            }
+        )
+
+    sarif = {
+        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": report.tool,
+                        "version": report.tool_version,
+                        "informationUri": "https://github.com/jesusmendoza/qguard",
+                        "rules": list(rules_by_id.values()),
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+    return json.dumps(sarif, indent=2)
