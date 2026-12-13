@@ -70,7 +70,8 @@ def _evaluate_asymmetric(
             "and signatures to ML-DSA-65 (FIPS 204).",
         )
 
-    if any(k in algo_upper for k in ("ECDSA", "ECDH", "EC", "ED25519", "X25519", "SECP", "P-256", "P-384")):
+    elliptic_curves = ("EC", "EDDSA", "ED25519", "ED448", "XDH", "X25519", "X448", "SECP", "P-256", "P-384")
+    if any(k in algo_upper for k in elliptic_curves):
         note = (
             f"{finding.algorithm} relies on the Elliptic Curve Discrete Logarithm Problem, "
             "broken by Shor's algorithm (~2,330 logical qubits for 256-bit curves). "
@@ -142,9 +143,10 @@ def evaluate_finding(finding: RawFinding) -> EvaluatedFinding:
             f"{finding.algorithm} is a deterministic/non-cryptographic PRNG; "
             "outputs are predictable from a small internal state regardless of quantum hardware."
         )
-        remediation = (
-            "Replace with OS-backed CSPRNG (`secrets` in Python, `crypto.randomBytes` in Node.js)."
-        )
+        if finding.scanner == "java_ast_scanner":
+            remediation = "Use `java.security.SecureRandom` to generate security-sensitive values."
+        else:
+            remediation = "Replace with OS-backed CSPRNG (`secrets` in Python, `crypto.randomBytes` in Node.js)."
     elif finding.asset_type.value == "protocol" and finding.metadata.get("pqc_hybrid_supported") is False:
         level = RiskLevel.HIGH
         threat = QuantumThreatType.SHOR

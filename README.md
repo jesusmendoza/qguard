@@ -10,7 +10,7 @@
 
 1. **Physics-grounded quantum risk scoring:** Separates polynomial-time breaks (**Shor's algorithm** on RSA/ECC + *Harvest Now, Decrypt Later* exposure) from quadratic speedups (**Grover's algorithm** on symmetric keys/hashes) and adjusts severity by context (production vs. tests).
 2. **Pure-Python TLS PQC probing:** Sends a custom TLS 1.3 `ClientHello` advertising `X25519MLKEM768` (`0x11ec`) and `X25519Kyber768Draft00` (`0x6399`), so it works even when your host OS or CI runner lacks OpenSSL 3.5+.
-3. **AST-based code & entropy auditing:** Inspects Python ASTs for vulnerable cryptographic primitives and non-cryptographic PRNGs (`random`, fixed seeds) in security-sensitive contexts (`token`, `secret`, `key`, `nonce`, `password`, `session`).
+3. **AST-based code & entropy auditing:** Inspects Python, JavaScript, TypeScript, Go, and Java source for vulnerable cryptography and non-cryptographic PRNGs in security-sensitive contexts.
 4. **CBOM-aligned outputs:** Emits terminal tables, Markdown PR summaries, and CycloneDX 1.6-inspired JSON reports with CI exit gates (`--fail-on`).
 
 ---
@@ -77,7 +77,16 @@ uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
 | **Python AST & Entropy** | `.py` source files | `cryptography` / `PyCryptodome` / `jwt` RSA & ECC, `random.*` in auth/token flows, `random.seed(<const>)` |
 | **JS/TS (`tree-sitter`)** | `.js`, `.ts`, `.jsx`, `.tsx` | `crypto.generateKeyPair`, `jsonwebtoken`, `Math.random()` in auth/token flows |
 | **Go (`tree-sitter-go`)** | `.go` source files | `rsa.GenerateKey`, `ecdsa.GenerateKey`, `sha1`/`md5`, `math/rand` in auth/token flows |
+| **Java (`tree-sitter-java`)** | `.java` source files | RSA, EC, DSA and DH in JCA factories, legacy ciphers and digests, `Random` and other weak PRNGs in token/key generation |
 | **Dependencies** | `pyproject.toml`, `requirements*.txt`, `package.json` | Cryptographic libraries requiring PQC-ready upgrades |
+
+### Java source scanning
+
+```bash
+uv run qguard scan-path path/to/java-project/src/main/java --format sarif > qguard-java.sarif
+```
+
+The Java scanner reads source directly and needs no JDK. Crypto rules inspect literal algorithm names in JCA calls. PRNG rules look for security-sensitive identifiers around `Random` and `SplittableRandom` constructors, `ThreadLocalRandom.current()`, and `Math.random()`. Review the use of MD5 and SHA-1 at the call site, since these digests can also appear in diagnostic fingerprints.
 
 ---
 
@@ -93,6 +102,7 @@ src/qguard/
     ├── certs.py        # X.509 certificate & private key parser
     ├── tls.py          # Pure-Python TLS 1.3 ClientHello PQC prober
     ├── python_ast.py   # Python AST crypto & contextual PRNG scanner
+    ├── java_ast.py     # Java JCA & contextual PRNG scanner
     └── deps.py         # Manifest dependency scanner
 docs/
 ├── PHASE1_PLAN.md      # 4-week MVP engineering plan
