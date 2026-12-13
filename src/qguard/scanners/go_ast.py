@@ -173,7 +173,7 @@ def scan_go_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]
         source_bytes = source.encode("utf-8")
         parser = Parser(_LANG_GO)
         tree = parser.parse(source_bytes)
-        context = _infer_context(file_path)
+        context = ContextType.TEST if file_path.name.endswith("_test.go") else _infer_context(file_path)
 
         for call in _walk_calls(tree.root_node):
             finding = _analyze_go_call(call, source_bytes, file_path, context, uses_math_rand)

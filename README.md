@@ -80,6 +80,8 @@ uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
 | **Java (`tree-sitter-java`)** | `.java` source files | RSA, EC, DSA and DH in JCA factories, legacy ciphers and digests, `Random` and other weak PRNGs in token/key generation |
 | **Dependencies** | `pyproject.toml`, `requirements*.txt`, `package.json` | Cryptographic libraries requiring PQC-ready upgrades |
 
+Go files ending in `_test.go` receive the severity adjustments used for test code.
+
 ### Java source scanning
 
 ```bash

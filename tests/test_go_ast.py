@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from qguard.models import AssetType
+from qguard.models import AssetType, ContextType, RiskLevel
+from qguard.risk import evaluate_all
 from qguard.scanners.go_ast import scan_go_ast
 
 
@@ -51,3 +52,28 @@ func legacyHash() {
     # Benign rand.Intn in pickColor() must NOT be flagged
     random_findings = [f for f in findings if f.asset_type == AssetType.RANDOMNESS]
     assert len(random_findings) == 1
+
+
+def test_go_test_file_is_scored_as_test_beside_production_source(tmp_path: Path) -> None:
+    source = """package sample
+
+import (
+    "crypto/rand"
+    "crypto/rsa"
+)
+
+func generateKey() {
+    _, _ = rsa.GenerateKey(rand.Reader, 2048)
+}
+"""
+    (tmp_path / "signer.go").write_text(source, encoding="utf-8")
+    (tmp_path / "signer_test.go").write_text(source.replace("generateKey", "generateTestKey"), encoding="utf-8")
+
+    findings = {
+        Path(finding.location).name: (finding.context, finding.risk_level)
+        for finding in evaluate_all(scan_go_ast(tmp_path))
+    }
+    assert findings == {
+        "signer.go": (ContextType.PRODUCTION, RiskLevel.HIGH),
+        "signer_test.go": (ContextType.TEST, RiskLevel.LOW),
+    }
