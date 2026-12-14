@@ -34,9 +34,69 @@ def iter_scannable_files(target: Path, extensions: set[str] | None = None) -> It
                 yield file_path
 
 
-def _infer_context(path: Path) -> ContextType:
-    lower_parts = {p.lower() for p in path.parts}
-    if lower_parts & {"test", "tests", "fixture", "fixtures", "example", "examples"}:
+_TEST_DIR_EXACT = {
+    "test",
+    "tests",
+    "testdata",
+    "testing",
+    "__tests__",
+    "spec",
+    "specs",
+    "fixture",
+    "fixtures",
+    "example",
+    "examples",
+    "mock",
+    "mocks",
+}
+_NON_TEST_WORDS = {
+    "latest",
+    "attest",
+    "contest",
+    "protest",
+    "detest",
+    "greatest",
+    "fastest",
+    "shortest",
+    "smartest",
+    "brightest",
+    "strictest",
+    "softest",
+    "fittest",
+    "hottest",
+    "wettest",
+    "flattest",
+    "slightest",
+    "tightest",
+    "lightest",
+    "quietest",
+    "sweetest",
+    "neatest",
+}
+
+
+def _is_test_dir_name(name: str) -> bool:
+    low = name.lower()
+    if low in _TEST_DIR_EXACT:
+        return True
+    if low.endswith(("_test", "-test", "_tests", "-tests")):
+        return True
+    return low.endswith(("test", "tests")) and low not in _NON_TEST_WORDS
+
+
+def _infer_context(path: Path, root: Path | None = None) -> ContextType:
+    if root is not None and root.is_dir():
+        try:
+            rel = path.relative_to(root)
+        except ValueError:
+            rel = path
+    else:
+        rel = path
+    for part in rel.parts[:-1]:
+        if _is_test_dir_name(part):
+            return ContextType.TEST
+    stem = rel.stem.lower()
+    if stem.startswith("test_") or stem.endswith(("_test", ".test", ".spec")):
         return ContextType.TEST
     return ContextType.PRODUCTION
 
@@ -153,7 +213,7 @@ def scan_certificates(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFi
             data = file_path.read_bytes()
         except OSError:
             continue
-        context = _infer_context(file_path)
+        context = _infer_context(file_path, root=target)
         findings.extend(_parse_certificate(data, file_path, context))
         findings.extend(_parse_private_key(data, file_path, context))
     return findings

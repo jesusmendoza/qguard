@@ -54,7 +54,7 @@ _FACTORY_ALGORITHMS = {
     _SIGNATURE: _SIGNATURE_ALGORITHMS | {"RSAANDMGF1": "RSA"},
     "javax.crypto.KeyAgreement": _KEY_AGREEMENT_ALGORITHMS,
     _CIPHER: {"RSA": "RSA", "DES": "DES", "DESEDE": "3DES", "TRIPLEDES": "3DES", "RC4": "RC4", "ARCFOUR": "RC4"},
-    "java.security.MessageDigest": {"MD5": "MD5", "SHA": "SHA-1", "SHA1": "SHA-1", "SHA-1": "SHA-1"},
+    "java.security.MessageDigest": {"MD5": "MD5", "SHA": "SHA1", "SHA1": "SHA1", "SHA-1": "SHA1"},
 }
 _KNOWN_TYPES = _FACTORY_ALGORITHMS.keys() | _PRNG_CONSTRUCTORS | {_THREAD_LOCAL_RANDOM, _MATH}
 
@@ -173,7 +173,7 @@ def scan_java_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFindin
                 types.pop(node_text(node.child_by_field_name("name")), None)
             elif node.type == "method_declaration" and node_text(node.child_by_field_name("name")) == "getInstance":
                 static_factory = ""
-        context = _infer_context(path)
+        context = _infer_context(path, root=target)
         values = JavaValues(root, imports, sources, [node for node in candidates if node.type == "method_invocation"])
         for node in candidates:
             findings.extend(_analyze_node(node, types, static_factory, values, path, context))

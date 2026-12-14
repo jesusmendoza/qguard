@@ -52,3 +52,31 @@ def test_scan_rsa_cert_and_ec_key(tmp_path: Path) -> None:
     key_f = next(f for f in findings if f.asset_type == AssetType.KEY)
     assert key_f.algorithm == "ECDSA-secp256r1"
     assert key_f.key_size == 256
+
+
+def test_infer_context_handles_testdata_and_non_test_words(tmp_path: Path) -> None:
+    rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    cert_pem = _generate_self_signed_cert(rsa_key, "fixture.internal")
+
+    for rel in (
+        "testdata/certificate/cert.pem",
+        "caddytest/leaf.pem",
+        "httptest/server.pem",
+        "latest/prod.pem",
+        "attest/prod.pem",
+    ):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(cert_pem)
+
+    findings = {
+        str(Path(f.location).relative_to(tmp_path)): f.context
+        for f in scan_certificates(tmp_path)
+    }
+    assert findings == {
+        "testdata/certificate/cert.pem": ContextType.TEST,
+        "caddytest/leaf.pem": ContextType.TEST,
+        "httptest/server.pem": ContextType.TEST,
+        "latest/prod.pem": ContextType.PRODUCTION,
+        "attest/prod.pem": ContextType.PRODUCTION,
+    }

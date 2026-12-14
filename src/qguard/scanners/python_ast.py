@@ -265,7 +265,7 @@ def scan_python_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFind
         except (OSError, SyntaxError, UnicodeDecodeError):
             continue
 
-        visitor = _PythonCryptoVisitor(file_path, _infer_context(file_path))
+        visitor = _PythonCryptoVisitor(file_path, _infer_context(file_path, root=target))
         visitor.visit(tree)
         findings.extend(visitor.findings)
 

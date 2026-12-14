@@ -126,10 +126,11 @@ def _analyze_call(
     if callee.endswith("createHash") and arg_nodes:
         h = _strip_quotes(_node_text(arg_nodes[0], source)).upper()
         if h in ("MD5", "SHA1", "SHA-1"):
+            canonical = "SHA1" if h in ("SHA1", "SHA-1") else h
             return RawFinding(
                 scanner="js_ast_scanner",
                 asset_type=AssetType.ALGORITHM,
-                algorithm=h,
+                algorithm=canonical,
                 location=str(path),
                 line=line,
                 context=context,
@@ -189,7 +190,7 @@ def scan_js_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]
 
         parser = Parser(lang)
         tree = parser.parse(source)
-        context = _infer_context(file_path)
+        context = _infer_context(file_path, root=target)
 
         for call in _walk_calls(tree.root_node):
             finding = _analyze_call(call, source, file_path, context)

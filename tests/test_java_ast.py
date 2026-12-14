@@ -49,7 +49,7 @@ class Crypto {
         (12, "DH"),
         (13, "RSA"),
         (14, "3DES"),
-        (15, "SHA-1"),
+        (15, "SHA1"),
         (16, "MD5"),
     ]
     severities = {f.algorithm: f.risk_level for f in evaluate_all(findings)}
@@ -146,7 +146,7 @@ class Digests {
         encoding="utf-8",
     )
     findings = scan_java_ast(tmp_path)
-    assert sorted((f.line, f.algorithm) for f in findings) == [(15, "MD5"), (17, "MD5"), (18, "SHA-1")]
+    assert sorted((f.line, f.algorithm) for f in findings) == [(15, "MD5"), (17, "MD5"), (18, "SHA1")]
     assert all(f.location == str(source) for f in findings)
     assert scan_java_ast(tmp_path, exclude=("Algorithms.java",)) == []
 

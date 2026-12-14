@@ -33,19 +33,31 @@ def _normalize_pkg(name: str) -> str:
     return name.strip().lower().replace("_", "-")
 
 
-def _emit_pkg(pkg_name: str, spec: str, path: Path) -> RawFinding | None:
+_DEV_DEP_GROUPS = {"dev", "test", "tests", "testing", "lint", "docs", "doc"}
+
+
+def _emit_pkg(
+    pkg_name: str,
+    spec: str,
+    path: Path,
+    context: ContextType = ContextType.CONFIG,
+    section: str | None = None,
+) -> RawFinding | None:
     norm = _normalize_pkg(pkg_name)
     if norm not in CRYPTO_PACKAGES:
         return None
     algo, note = CRYPTO_PACKAGES[norm]
+    metadata: dict[str, object] = {"package": norm, "spec": spec}
+    if section:
+        metadata["section"] = section
     return RawFinding(
         scanner="deps_scanner",
         asset_type=AssetType.ALGORITHM,
         algorithm=algo,
         location=str(path),
-        context=ContextType.CONFIG,
+        context=context,
         summary=f"Dependency `{norm}` ({spec or 'unspecified'}) — {note}",
-        metadata={"package": norm, "spec": spec},
+        metadata=metadata,
     )
 
 
@@ -55,21 +67,34 @@ def _scan_pyproject(path: Path) -> list[RawFinding]:
     except (OSError, tomllib.TOMLDecodeError):
         return []
 
-    specs: list[str] = []
+    entries: list[tuple[str, ContextType, str]] = []
     project = data.get("project", {})
     if isinstance(project.get("dependencies"), list):
-        specs.extend(s for s in project["dependencies"] if isinstance(s, str))
+        entries.extend(
+            (s, ContextType.CONFIG, "dependencies")
+            for s in project["dependencies"]
+            if isinstance(s, str)
+        )
     opt = project.get("optional-dependencies", {})
     if isinstance(opt, dict):
-        for group in opt.values():
+        for group_name, group in opt.items():
             if isinstance(group, list):
-                specs.extend(s for s in group if isinstance(s, str))
+                ctx = (
+                    ContextType.TEST
+                    if isinstance(group_name, str) and group_name.lower() in _DEV_DEP_GROUPS
+                    else ContextType.CONFIG
+                )
+                entries.extend(
+                    (s, ctx, f"optional-dependencies.{group_name}")
+                    for s in group
+                    if isinstance(s, str)
+                )
 
     findings: list[RawFinding] = []
-    for spec in specs:
+    for spec, ctx, section in entries:
         m = _PEP508_NAME_RE.match(spec)
         if m:
-            f = _emit_pkg(m.group(1), spec, path)
+            f = _emit_pkg(m.group(1), spec, path, context=ctx, section=section)
             if f:
                 findings.append(f)
     return findings
@@ -103,10 +128,11 @@ def _scan_package_json(path: Path) -> list[RawFinding]:
     findings: list[RawFinding] = []
     for section in ("dependencies", "devDependencies"):
         deps = data.get(section)
+        ctx = ContextType.TEST if section == "devDependencies" else ContextType.CONFIG
         if isinstance(deps, dict):
             for name, ver in deps.items():
                 if isinstance(name, str) and isinstance(ver, str):
-                    f = _emit_pkg(name, f"{name}@{ver}", path)
+                    f = _emit_pkg(name, f"{name}@{ver}", path, context=ctx, section=section)
                     if f:
                         findings.append(f)
     return findings
