@@ -1,6 +1,6 @@
 [project]
 name = "qguard-pqc"
-version = "0.2.0"
+version = "0.2.1"
 description = "Post-Quantum Cryptography (PQC) readiness & entropy scanner for codebases, certificates, and TLS endpoints."
 readme = "README.md"
 requires-python = ">=3.11"
