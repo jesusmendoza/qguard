@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 
 from qguard import __version__
+from qguard.entropy_cli import EntropyCommand, scan_entropy
 from qguard.models import EvaluatedFinding, RiskLevel, ScanReport
 from qguard.reporters import render_json, render_markdown, render_sarif, render_terminal
 from qguard.risk import compute_readiness_score, count_by_severity, evaluate_all
@@ -25,6 +26,7 @@ app = typer.Typer(
     help="Post-Quantum Cryptography (PQC) readiness and entropy scanner.",
     no_args_is_help=True,
 )
+app.command("scan-entropy", cls=EntropyCommand)(scan_entropy)
 err_console = Console(stderr=True)
 
 

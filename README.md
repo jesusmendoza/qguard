@@ -66,6 +66,22 @@ uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
+### 5. Analyze a batch of tokens
+
+Use a file containing one hex or standard base64 token per line. Tokens must have equal decoded lengths.
+
+```bash
+uv run qguard scan-entropy tokens.hex --encoding hex
+uv run qguard scan-entropy tokens.b64 --encoding base64 --format json
+cat tokens.hex | uv run qguard scan-entropy - --encoding hex --format json --fail-on-duplicates --require-samples 4096
+```
+
+The report includes full-token duplicates, constant byte positions, empirical Shannon, MCV and Rényi-2 metrics per position, and consecutive big-endian counter increments. Reports contain aggregate diagnostics and byte indices. Input errors identify the line using a diagnostic code.
+
+Exit codes are `0` for completed analysis with satisfied policies, `1` for duplicates when requested, `2` for invalid input or read errors, and `3` for fewer tokens than `--require-samples`. Input errors take precedence, followed by the sample-count policy and duplicate policy. JSON mode also returns structured input and argument errors.
+
+The 4096-token sample reference is provisional. Empirical marginal metrics have sampling uncertainty and can miss dependencies and predictable generators. Generator security also requires reviewing its implementation and randomness sources. Limits are 64 MiB of encoded input, 100,000 tokens and 256 decoded bytes per token. The [MVP specification](docs/SCAN_ENTROPY_MVP.md) defines the metrics and validation vectors, and the [initial calibration](docs/SCAN_ENTROPY_CALIBRATION.md) records detection limits and performance.
+
 ---
 
 ## What `qguard` Detects
