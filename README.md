@@ -39,6 +39,8 @@ Example output:
 ╰───────────────────────────────────────────────────────╯
 ```
 
+`scan-tls` retries with `www.<host>` if the bare hostname fails, reports TLS Alerts, and flags weak TLS 1.2 cipher suites.
+
 ### 2. Scan a repository, certificates, and dependencies
 
 ```bash
@@ -59,11 +61,26 @@ uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
 - name: PQC Readiness Scan
   uses: ./
   with:
+    command: "scan-path"
     path: "."
-    format: "markdown"
+    format: "sarif"
     fail-on: "HIGH"
     comment-pr: "true"
     github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+The Action supports `scan-path`, `scan-tls` and `scan-entropy`, plus `markdown`, `json`, `terminal` and `sarif` reports. For token diagnostics:
+
+```yaml
+- name: Token entropy diagnostics
+  uses: ./
+  with:
+    command: "scan-entropy"
+    entropy-path: "tokens.hex"
+    entropy-encoding: "hex"
+    format: "json"
+    entropy-fail-on-duplicates: "true"
+    entropy-require-samples: "4096"
 ```
 
 ### 5. Analyze a batch of tokens
@@ -126,7 +143,7 @@ src/qguard/
     ├── java_values.py  # Java constant/helper resolution
     ├── js_ast.py       # JS/TS (tree-sitter) scanner
     ├── python_ast.py   # Python AST crypto & contextual PRNG scanner
-    └── tls.py          # Pure-Python TLS 1.3 ClientHello PQC prober
+    └── tls.py          # Pure-Python TLS PQC prober (www fallback, alerts, weak ciphers)
 scripts/
 └── calibrate_entropy.py # Reproducible entropy calibration harness
 tests/                  # Unit and CLI regression tests
@@ -140,6 +157,8 @@ tests/                  # Unit and CLI regression tests
 uv run pytest -v
 uv run ruff check .
 ```
+
+CI runs the suite on Python 3.11 and 3.12; releases run Ruff and tests before publishing to PyPI.
 
 ## License
 

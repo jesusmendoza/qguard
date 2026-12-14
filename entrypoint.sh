@@ -1,28 +1,89 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+COMMAND="${INPUT_COMMAND:-scan-path}"
 SCAN_PATH="${INPUT_PATH:-.}"
 TLS_HOST="${INPUT_TLS_HOST:-}"
 FORMAT="${INPUT_FORMAT:-markdown}"
 FAIL_ON="${INPUT_FAIL_ON:-}"
 COMMENT_PR="${INPUT_COMMENT_PR:-false}"
 GITHUB_TOKEN="${INPUT_GITHUB_TOKEN:-}"
+ENTROPY_PATH="${INPUT_ENTROPY_PATH:-}"
+ENTROPY_ENCODING="${INPUT_ENTROPY_ENCODING:-}"
+ENTROPY_FAIL_ON_DUPLICATES="${INPUT_ENTROPY_FAIL_ON_DUPLICATES:-false}"
+ENTROPY_REQUIRE_SAMPLES="${INPUT_ENTROPY_REQUIRE_SAMPLES:-}"
+
+# Backwards compatibility: tls-host used to select the TLS command implicitly.
+if [ "$COMMAND" = "scan-path" ] && [ -n "$TLS_HOST" ]; then
+  COMMAND="scan-tls"
+fi
+
+case "$COMMAND" in
+  scan-path|scan-tls|scan-entropy) ;;
+  *)
+    echo "Unsupported qguard command: $COMMAND" >&2
+    exit 2
+    ;;
+esac
+
+case "$FORMAT" in
+  terminal|json|markdown|sarif) ;;
+  *)
+    echo "Unsupported report format: $FORMAT" >&2
+    exit 2
+    ;;
+esac
+
+if [ "$COMMAND" = "scan-tls" ] && [ -z "$TLS_HOST" ]; then
+  echo "tls-host is required for command: scan-tls" >&2
+  exit 2
+fi
+
+if [ "$COMMAND" = "scan-entropy" ]; then
+  case "$ENTROPY_ENCODING" in
+    hex|base64) ;;
+    *)
+      echo "entropy-encoding must be hex or base64 for command: scan-entropy" >&2
+      exit 2
+      ;;
+  esac
+  # scan-entropy supports only terminal and json; markdown/sarif map to json.
+  if [ "$FORMAT" != "json" ] && [ "$FORMAT" != "terminal" ]; then
+    FORMAT="json"
+  fi
+fi
 
 REPORT_FILE="/tmp/qguard-report.${FORMAT}"
 CMD_ARGS=("--format" "$FORMAT")
 
-if [ -n "$FAIL_ON" ]; then
+if [ "$COMMAND" != "scan-entropy" ] && [ -n "$FAIL_ON" ]; then
   CMD_ARGS+=("--fail-on" "$FAIL_ON")
 fi
 
-set +e
-if [ -n "$TLS_HOST" ]; then
-  qguard scan-tls "$TLS_HOST" "${CMD_ARGS[@]}" > "$REPORT_FILE"
-  EXIT_CODE=$?
-else
-  qguard scan-path "$SCAN_PATH" "${CMD_ARGS[@]}" > "$REPORT_FILE"
-  EXIT_CODE=$?
+if [ "$COMMAND" = "scan-entropy" ]; then
+  ENTROPY_TARGET="${ENTROPY_PATH:-$SCAN_PATH}"
+  CMD_ARGS+=("--encoding" "$ENTROPY_ENCODING")
+  if [ "$ENTROPY_FAIL_ON_DUPLICATES" = "true" ]; then
+    CMD_ARGS+=("--fail-on-duplicates")
+  fi
+  if [ -n "$ENTROPY_REQUIRE_SAMPLES" ]; then
+    CMD_ARGS+=("--require-samples" "$ENTROPY_REQUIRE_SAMPLES")
+  fi
 fi
+
+set +e
+case "$COMMAND" in
+  scan-tls)
+    qguard scan-tls "$TLS_HOST" "${CMD_ARGS[@]}" > "$REPORT_FILE"
+    ;;
+  scan-entropy)
+    qguard scan-entropy "$ENTROPY_TARGET" "${CMD_ARGS[@]}" > "$REPORT_FILE"
+    ;;
+  *)
+    qguard scan-path "$SCAN_PATH" "${CMD_ARGS[@]}" > "$REPORT_FILE"
+    ;;
+esac
+EXIT_CODE=$?
 set -e
 
 cat "$REPORT_FILE"

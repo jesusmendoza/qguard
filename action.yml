@@ -7,6 +7,10 @@ branding:
   color: "purple"
 
 inputs:
+  command:
+    description: "qguard command to run: scan-path, scan-tls or scan-entropy."
+    required: false
+    default: "scan-path"
   path:
     description: "Path to scan in the repository (ignored if tls-host is set)."
     required: false
@@ -15,8 +19,24 @@ inputs:
     description: "Optional external hostname to probe for TLS 1.3 PQC hybrid support."
     required: false
     default: ""
+  entropy-path:
+    description: "Token batch file, or - for stdin, used by scan-entropy. Defaults to path."
+    required: false
+    default: ""
+  entropy-encoding:
+    description: "Token encoding for scan-entropy: hex or base64."
+    required: false
+    default: ""
+  entropy-fail-on-duplicates:
+    description: "Fail when scan-entropy detects duplicate tokens."
+    required: false
+    default: "false"
+  entropy-require-samples:
+    description: "Minimum token count required by scan-entropy."
+    required: false
+    default: ""
   format:
-    description: "Report format: markdown, json, or terminal."
+    description: "Report format: markdown, json, terminal, or sarif. scan-entropy uses json or terminal."
     required: false
     default: "markdown"
   fail-on:
