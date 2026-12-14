@@ -110,6 +110,76 @@ class Unrelated {
     assert scan_java_ast(source) == []
 
 
+def test_java_resolves_constants_and_helper_arguments(tmp_path: Path) -> None:
+    (tmp_path / "Algorithms.java").write_text(
+        """package definitions;
+public final class Algorithms {
+    public static final String MD5 = "MD" + "5";
+    public static final String SHA1 = "SHA-1";
+}
+""",
+        encoding="utf-8",
+    )
+    source = tmp_path / "Digests.java"
+    source.write_text(
+        """package application;
+import definitions.Algorithms;
+import static definitions.Algorithms.SHA1;
+import java.security.MessageDigest;
+class Digests {
+    private static final String DEFAULT = Algorithms.MD5;
+    private static MessageDigest create(final String algorithm) throws Exception {
+        return MessageDigest.getInstance(algorithm);
+    }
+    static MessageDigest lookup(int unused, String name) throws Exception {
+        return create(name);
+    }
+    private static String legacyAlgorithm() { return SHA1; }
+    void example() throws Exception {
+        lookup(0, DEFAULT);
+        final String local = DEFAULT;
+        MessageDigest.getInstance(local);
+        MessageDigest.getInstance(legacyAlgorithm());
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    findings = scan_java_ast(tmp_path)
+    assert sorted((f.line, f.algorithm) for f in findings) == [(15, "MD5"), (17, "MD5"), (18, "SHA-1")]
+    assert all(f.location == str(source) for f in findings)
+    assert scan_java_ast(tmp_path, exclude=("Algorithms.java",)) == []
+
+
+def test_java_leaves_mutated_and_ambiguous_arguments_unresolved(tmp_path: Path) -> None:
+    source = tmp_path / "Dynamic.java"
+    source.write_text(
+        """import java.security.MessageDigest;
+class Dynamic {
+    static final String DEFAULT = "MD5";
+    static MessageDigest change(String algorithm) throws Exception {
+        algorithm = "SHA-256";
+        return MessageDigest.getInstance(algorithm);
+    }
+    static MessageDigest lookup(String algorithm, int flags) throws Exception {
+        return MessageDigest.getInstance(algorithm);
+    }
+    static MessageDigest lookup(String algorithm, String provider) throws Exception {
+        return MessageDigest.getInstance("SHA-256", provider);
+    }
+    void example(String input) throws Exception {
+        String DEFAULT = input;
+        MessageDigest.getInstance(DEFAULT);
+        change("MD5");
+        lookup("MD5", "provider");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    assert scan_java_ast(source) == []
+
+
 def test_java_scan_path_sarif_and_exclusions(tmp_path: Path) -> None:
     paths = [tmp_path / "src/main/Production.java", tmp_path / "src/test/Fixture.java", tmp_path / "target/Build.java"]
     for path in paths:

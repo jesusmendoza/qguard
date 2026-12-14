@@ -11,18 +11,19 @@ from tree_sitter import Language, Node, Parser
 
 from qguard.models import AssetType, ContextType, RawFinding
 from qguard.scanners.certs import _infer_context, _is_excluded, iter_scannable_files
+from qguard.scanners.java_values import (
+    TYPE_DECLARATIONS,
+    JavaImports,
+    JavaSources,
+    JavaValues,
+    node_text,
+    qualified_name,
+    read_imports,
+    walk,
+)
 from qguard.scanners.python_ast import SENSITIVE_KEYWORDS
 
 _LANG_JAVA = Language(tree_sitter_java.language())
-_COMMENTS = {"line_comment", "block_comment"}
-_QUALIFIED_NAME_NODES = _COMMENTS | {"scoped_identifier", "scoped_type_identifier", "field_access"}
-_TYPE_DECLARATIONS = {
-    "class_declaration",
-    "interface_declaration",
-    "enum_declaration",
-    "record_declaration",
-    "annotation_type_declaration",
-}
 
 _SIGNATURE = "java.security.Signature"
 _CIPHER = "javax.crypto.Cipher"
@@ -61,69 +62,26 @@ _SENSITIVE_WORDS = set(SENSITIVE_KEYWORDS) | {"authenticate", "authentication", 
 _IDENTIFIER_WORDS = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 
 
-def _text(node: Node | None) -> str:
-    return (node.text or b"").decode("utf-8", errors="replace") if node is not None else ""
-
-
-def _walk(node: Node) -> Iterator[Node]:
-    pending = [node]
-    while pending:
-        current = pending.pop()
-        yield current
-        pending.extend(reversed(current.named_children))
-
-
-def _qualified_name(node: Node | None) -> str:
-    if node is None:
-        return ""
-    parts = []
-    for child in _walk(node):
-        if child.type in {"identifier", "type_identifier"}:
-            parts.append(_text(child))
-        elif child.type not in _QUALIFIED_NAME_NODES:
-            return ""
-    return ".".join(parts)
-
-
-def _imports(root: Node) -> tuple[dict[str, str], str]:
-    packages = {"java.lang"}
-    explicit = {}
-    static_factories = set()
-    for node in root.named_children:
-        if node.type != "import_declaration":
-            continue
-        children = [child for child in node.named_children if child.type not in _COMMENTS]
-        if not children:
-            continue
-        qualified = _qualified_name(children[0])
-        owner, _, name = qualified.rpartition(".")
-        wildcard = children[-1].type == "asterisk"
-        if any(child.type == "static" for child in node.children):
-            if wildcard and qualified in _FACTORY_ALGORITHMS:
-                static_factories.add(qualified)
-            elif name == "getInstance":
-                static_factories.add(owner)
-        elif wildcard:
-            packages.add(qualified)
-        else:
-            explicit[name] = qualified
-
+def _jdk_imports(imports: JavaImports) -> tuple[dict[str, str], str]:
     types = {}
     for qualified in _KNOWN_TYPES:
         package, _, name = qualified.rpartition(".")
-        if package in packages:
+        if package in imports.wildcard_packages:
             types[name] = qualified
+    static_factories = (imports.static_wildcards & _FACTORY_ALGORITHMS.keys()) | {
+        member.rsplit(".", 1)[0] for member in imports.static_members if member.endswith(".getInstance")
+    }
     static_factory = next(iter(static_factories)) if len(static_factories) == 1 else ""
-    return types | explicit, static_factory
+    return types | imports.types, static_factory
 
 
 def _security_context(node: Node) -> bool:
     current = node.parent
     while current is not None:
         if current.type in {"method_declaration", "constructor_declaration", "variable_declarator"}:
-            name = _text(current.child_by_field_name("name"))
+            name = node_text(current.child_by_field_name("name"))
         elif current.type == "assignment_expression":
-            name = _text(current.child_by_field_name("left"))
+            name = node_text(current.child_by_field_name("left"))
         else:
             name = ""
         if any(word.lower() in _SENSITIVE_WORDS for word in _IDENTIFIER_WORDS.findall(name)):
@@ -132,65 +90,56 @@ def _security_context(node: Node) -> bool:
     return False
 
 
-def _first_string_argument(call: Node) -> str:
-    args = call.child_by_field_name("arguments")
-    if args is None:
-        return ""
-    values = [child for child in args.named_children if child.type not in _COMMENTS]
-    while values and values[0].type == "parenthesized_expression":
-        values = [child for child in values[0].named_children if child.type not in _COMMENTS]
-    if not values or values[0].type != "string_literal" or values[0].has_error:
-        return ""
-    value = _text(values[0])
-    return value[1:-1] if value.startswith('"') and value.endswith('"') and not value.startswith('"""') else ""
-
-
-def _factory_finding(call: Node, owner: str, path: Path, context: ContextType) -> RawFinding | None:
-    algorithms = _FACTORY_ALGORITHMS.get(owner)
-    if algorithms is None:
-        return None
-    value = _first_string_argument(call)
+def _factory_finding(
+    call: Node, site: Node, owner: str, value: str, path: Path, context: ContextType
+) -> RawFinding | None:
     name = value.upper()
     if owner == _CIPHER:
         name = name.split("/", 1)[0].strip()
     elif owner == _SIGNATURE:
         name = name.removesuffix("INP1363FORMAT").split("WITH", 1)[-1]
-    algorithm = algorithms.get(name)
+    algorithm = _FACTORY_ALGORITHMS[owner].get(name)
     if algorithm is None:
         return None
+    api = owner.rsplit(".", 1)[-1]
+    via = f" via {node_text(site.child_by_field_name('name'))}()" if site != call else ""
     return RawFinding(
         scanner="java_ast_scanner",
         asset_type=AssetType.ALGORITHM,
         algorithm=algorithm,
         location=str(path),
-        line=call.start_point.row + 1,
+        line=site.start_point.row + 1,
         context=context,
-        summary=f'Java {owner.rsplit(".", 1)[-1]}.getInstance("{value}") uses {algorithm}',
+        summary=f'Java {api}.getInstance("{value}"){via} uses {algorithm}',
     )
 
 
 def _analyze_node(
-    node: Node, types: dict[str, str], static_factory: str, path: Path, context: ContextType
-) -> RawFinding | None:
+    node: Node, types: dict[str, str], static_factory: str, values: JavaValues, path: Path, context: ContextType
+) -> Iterator[RawFinding]:
     if node.type == "object_creation_expression":
-        name = _qualified_name(node.child_by_field_name("type"))
+        name = qualified_name(node.child_by_field_name("type"))
         owner = types.get(name, name)
         if owner not in _PRNG_CONSTRUCTORS:
-            return None
+            return
         prng = owner
     else:
-        method = _text(node.child_by_field_name("name"))
+        method = node_text(node.child_by_field_name("name"))
         receiver = node.child_by_field_name("object")
-        name = _qualified_name(receiver)
+        name = qualified_name(receiver)
         owner = types.get(name, name) if receiver is not None else static_factory
-        if method == "getInstance":
-            return _factory_finding(node, owner, path, context)
+        if method == "getInstance" and owner in _FACTORY_ALGORITHMS:
+            for value, site in values.factory_arguments(node):
+                finding = _factory_finding(node, site, owner, value, path, context)
+                if finding is not None:
+                    yield finding
+            return
         if (owner, method) not in {(_MATH, "random"), (_THREAD_LOCAL_RANDOM, "current")}:
-            return None
+            return
         prng = f"{owner}.{method}()"
     if not _security_context(node):
-        return None
-    return RawFinding(
+        return
+    yield RawFinding(
         scanner="java_ast_scanner",
         asset_type=AssetType.RANDOMNESS,
         algorithm=prng,
@@ -204,28 +153,28 @@ def _analyze_node(
 def scan_java_ast(target: Path, exclude: tuple[str, ...] = ()) -> list[RawFinding]:
     """Scan Java source files with tree-sitter, without compiling or running them."""
     parser = Parser(_LANG_JAVA)
+    paths = [path for path in iter_scannable_files(target, {".java"}) if not _is_excluded(path, exclude)]
+    sources = JavaSources(paths, parser)
     findings: list[RawFinding] = []
-    for path in iter_scannable_files(target, {".java"}):
-        if _is_excluded(path, exclude):
-            continue
+    for path in paths:
         try:
             source = path.read_bytes()
         except OSError:
             continue
 
         root = parser.parse(source).root_node
-        types, static_factory = _imports(root)
+        imports = read_imports(root)
+        types, static_factory = _jdk_imports(imports)
         candidates = []
-        for node in _walk(root):
+        for node in walk(root):
             if node.type in {"method_invocation", "object_creation_expression"}:
                 candidates.append(node)
-            elif node.type in _TYPE_DECLARATIONS:
-                types.pop(_text(node.child_by_field_name("name")), None)
-            elif node.type == "method_declaration" and _text(node.child_by_field_name("name")) == "getInstance":
+            elif node.type in TYPE_DECLARATIONS:
+                types.pop(node_text(node.child_by_field_name("name")), None)
+            elif node.type == "method_declaration" and node_text(node.child_by_field_name("name")) == "getInstance":
                 static_factory = ""
         context = _infer_context(path)
+        values = JavaValues(root, imports, sources, [node for node in candidates if node.type == "method_invocation"])
         for node in candidates:
-            finding = _analyze_node(node, types, static_factory, path, context)
-            if finding is not None:
-                findings.append(finding)
+            findings.extend(_analyze_node(node, types, static_factory, values, path, context))
     return findings

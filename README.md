@@ -76,11 +76,11 @@ uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
 | **Certificates & Keys** | `.pem`, `.crt`, `.cer`, `.der`, `.key` | Public key algorithm, bit length, signature hash |
 | **Python AST & Entropy** | `.py` source files | `cryptography` / `PyCryptodome` / `jwt` RSA & ECC, `random.*` in auth/token flows, `random.seed(<const>)` |
 | **JS/TS (`tree-sitter`)** | `.js`, `.ts`, `.jsx`, `.tsx` | `crypto.generateKeyPair`, `jsonwebtoken`, `Math.random()` in auth/token flows |
-| **Go (`tree-sitter-go`)** | `.go` source files | `rsa.GenerateKey`, `ecdsa.GenerateKey`, `sha1`/`md5`, `math/rand` in auth/token flows |
+| **Go (`tree-sitter-go`)** | `.go` source files | RSA/ECDSA key generation, signing and verification, `sha1`/`md5`, `math/rand` in auth/token flows |
 | **Java (`tree-sitter-java`)** | `.java` source files | RSA, EC, DSA and DH in JCA factories, legacy ciphers and digests, `Random` and other weak PRNGs in token/key generation |
 | **Dependencies** | `pyproject.toml`, `requirements*.txt`, `package.json` | Cryptographic libraries requiring PQC-ready upgrades |
 
-Go files ending in `_test.go` receive the severity adjustments used for test code.
+Go files ending in `_test.go` receive the severity adjustments used for test code. The readiness score reflects findings outside test code. Test findings remain visible in reports and follow the chosen `--fail-on` severity.
 
 ### Java source scanning
 
@@ -88,7 +88,7 @@ Go files ending in `_test.go` receive the severity adjustments used for test cod
 uv run qguard scan-path path/to/java-project/src/main/java --format sarif > qguard-java.sarif
 ```
 
-The Java scanner reads source directly and needs no JDK. Crypto rules inspect literal algorithm names in JCA calls. PRNG rules look for security-sensitive identifiers around `Random` and `SplittableRandom` constructors, `ThreadLocalRandom.current()`, and `Math.random()`. Review the use of MD5 and SHA-1 at the call site, since these digests can also appear in diagnostic fingerprints.
+The Java scanner reads source directly and needs no JDK. Crypto rules resolve literal algorithm names, string constants in scanned source files, and simple helpers within the same class. A helper can return a constant or forward an algorithm argument to a standard JCA factory. PRNG rules look for security-sensitive identifiers around `Random` and `SplittableRandom` constructors, `ThreadLocalRandom.current()`, and `Math.random()`. Review the use of MD5 and SHA-1 at the call site, since these digests can also appear in diagnostic fingerprints.
 
 ---
 

@@ -77,3 +77,40 @@ func generateKey() {
         "signer.go": (ContextType.PRODUCTION, RiskLevel.HIGH),
         "signer_test.go": (ContextType.TEST, RiskLevel.LOW),
     }
+
+
+def test_go_signature_calls_resolve_crypto_imports(tmp_path: Path) -> None:
+    source = tmp_path / "sign.go"
+    source.write_text(
+        """package sample
+import (
+    "crypto"
+    . "crypto/ecdsa"
+    "crypto/rand"
+    stdrsa "crypto/rsa"
+    rsa "example.com/custom/rsa"
+)
+func sign(rkey *stdrsa.PrivateKey, ekey *PrivateKey, digest []byte) {
+    signed, _ := stdrsa /* package */ .SignPSS(rand.Reader, rkey, crypto.SHA256, digest, nil)
+    _ = stdrsa.VerifyPSS(&rkey.PublicKey, crypto.SHA256, digest, signed, nil)
+    ecdsaSignature, _ := SignASN1(rand.Reader, ekey, digest)
+    _ = VerifyASN1(&ekey.PublicKey, digest, ecdsaSignature)
+    rsa.SignPKCS1v15(digest)
+}
+func untracked(stdrsa interface { SignPSS([]byte) }) {
+    stdrsa.SignPSS(nil)
+}
+func shadowed(custom interface { SignPSS([]byte) }) {
+    stdrsa := custom
+    stdrsa.SignPSS(nil)
+}
+""",
+        encoding="utf-8",
+    )
+
+    assert [(finding.line, finding.algorithm) for finding in scan_go_ast(source)] == [
+        (10, "RSA"),
+        (11, "RSA"),
+        (12, "ECDSA"),
+        (13, "ECDSA"),
+    ]

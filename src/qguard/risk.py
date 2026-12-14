@@ -196,8 +196,8 @@ def evaluate_all(findings: list[RawFinding]) -> list[EvaluatedFinding]:
 
 
 def compute_readiness_score(findings: list[EvaluatedFinding]) -> int:
-    """Compute a 0-100 PQC readiness score (100 = no quantum-vulnerable assets found)."""
-    penalty = sum(_RISK_PENALTY[f.risk_level] for f in findings)
+    """Compute a 0–100 score from the severities of findings outside test code."""
+    penalty = sum(_RISK_PENALTY[f.risk_level] for f in findings if f.context != ContextType.TEST)
     return max(0, 100 - penalty)
 
 

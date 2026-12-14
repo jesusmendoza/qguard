@@ -1,7 +1,7 @@
 """Tests for the quantum risk evaluation engine."""
 
 from qguard.models import AssetType, ContextType, QuantumThreatType, RawFinding, RiskLevel
-from qguard.risk import compute_readiness_score, evaluate_all, evaluate_finding
+from qguard.risk import compute_readiness_score, count_by_severity, evaluate_all, evaluate_finding
 
 
 def test_rsa_2048_is_high_shor_and_downgraded_in_tests() -> None:
@@ -21,6 +21,9 @@ def test_rsa_2048_is_high_shor_and_downgraded_in_tests() -> None:
     test_ctx = prod.model_copy(update={"context": ContextType.TEST})
     evaluated_test = evaluate_finding(test_ctx)
     assert evaluated_test.risk_level == RiskLevel.LOW
+    assert compute_readiness_score([evaluated_test]) == 100
+    assert compute_readiness_score([evaluated_prod, evaluated_test]) == 85
+    assert count_by_severity([evaluated_prod, evaluated_test])["LOW"] == 1
 
 
 def test_ml_kem_and_aes_256_are_info() -> None:
