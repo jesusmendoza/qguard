@@ -80,7 +80,7 @@ The report includes full-token duplicates, constant byte positions, empirical Sh
 
 Exit codes are `0` for completed analysis with satisfied policies, `1` for duplicates when requested, `2` for invalid input or read errors, and `3` for fewer tokens than `--require-samples`. Input errors take precedence, followed by the sample-count policy and duplicate policy. JSON mode also returns structured input and argument errors.
 
-The 4096-token sample reference is provisional. Empirical marginal metrics have sampling uncertainty and can miss dependencies and predictable generators. Generator security also requires reviewing its implementation and randomness sources. Limits are 64 MiB of encoded input, 100,000 tokens and 256 decoded bytes per token. The [MVP specification](docs/SCAN_ENTROPY_MVP.md) defines the metrics and validation vectors, and the [initial calibration](docs/SCAN_ENTROPY_CALIBRATION.md) records detection limits and performance.
+The 4096-token sample reference is provisional. Empirical marginal metrics have sampling uncertainty and can miss dependencies and predictable generators. Generator security also requires reviewing its implementation and randomness sources. Limits are 64 MiB of encoded input, 100,000 tokens and 256 decoded bytes per token.
 
 ---
 
@@ -112,19 +112,24 @@ The Java scanner reads source directly and needs no JDK. Crypto rules resolve li
 
 ```text
 src/qguard/
-├── cli.py              # Typer CLI (scan-path, scan-tls, version)
+├── cli.py              # Typer CLI (scan-path, scan-tls, scan-entropy, version)
+├── entropy.py          # Bounded token batch parsing and empirical diagnostics
+├── entropy_cli.py      # scan-entropy reports and CI policies
 ├── models.py           # CycloneDX 1.6 CBOM-inspired Pydantic models
 ├── risk.py             # Shor/Grover/PRNG risk engine & readiness score
-├── reporters.py        # Terminal (Rich), JSON, and Markdown renderers
+├── reporters.py        # Terminal (Rich), JSON, Markdown and SARIF renderers
 └── scanners/
     ├── certs.py        # X.509 certificate & private key parser
-    ├── tls.py          # Pure-Python TLS 1.3 ClientHello PQC prober
-    ├── python_ast.py   # Python AST crypto & contextual PRNG scanner
+    ├── deps.py         # Manifest dependency scanner
+    ├── go_ast.py       # Go (tree-sitter-go) scanner
     ├── java_ast.py     # Java JCA & contextual PRNG scanner
-    └── deps.py         # Manifest dependency scanner
-docs/
-├── PHASE1_PLAN.md      # 4-week MVP engineering plan
-└── STRATEGY.md         # Founding strategy & PLG notes (ES)
+    ├── java_values.py  # Java constant/helper resolution
+    ├── js_ast.py       # JS/TS (tree-sitter) scanner
+    ├── python_ast.py   # Python AST crypto & contextual PRNG scanner
+    └── tls.py          # Pure-Python TLS 1.3 ClientHello PQC prober
+scripts/
+└── calibrate_entropy.py # Reproducible entropy calibration harness
+tests/                  # Unit and CLI regression tests
 ```
 
 ---

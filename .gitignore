@@ -11,3 +11,8 @@ build/
 .coverage
 htmlcov/
 .DS_Store
+
+# Documentación interna: solo README.md se publica
+/*.md
+!/README.md
+/docs/*.md
