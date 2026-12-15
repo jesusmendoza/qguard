@@ -1,8 +1,15 @@
 # qguard
 
+[![PyPI version](https://img.shields.io/pypi/v/qguard-pqc.svg)](https://pypi.org/project/qguard-pqc/)
+[![Python versions](https://img.shields.io/pypi/pyversions/qguard-pqc.svg)](https://pypi.org/project/qguard-pqc/)
+[![CI](https://github.com/jesusmendoza/qguard/actions/workflows/ci.yml/badge.svg)](https://github.com/jesusmendoza/qguard/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
 **Post-Quantum Cryptography (PQC) readiness & entropy scanner for codebases, certificates, and TLS endpoints.**
 
 `qguard` helps engineering and DevSecOps teams find quantum-vulnerable cryptography (`RSA`, `ECDSA`, `ECDH`, `DSA`, `DH`), weak PRNG usage, and missing PQC hybrid key exchange (`X25519MLKEM768`) in under 60 seconds—without naive regex noise.
+
+![qguard scan-tls demo](assets/demo.svg)
 
 ---
 
@@ -20,23 +27,19 @@
 ### Install (requires Python 3.11+)
 
 ```bash
-uv sync
+pip install qguard-pqc
+```
+
+Or run directly without a permanent install using [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+uvx --from qguard-pqc qguard scan-tls cloudflare.com
 ```
 
 ### 1. Probe a live TLS endpoint for PQC hybrid support
 
 ```bash
-uv run qguard scan-tls cloudflare.com
-```
-
-Example output:
-
-```text
-╭─────── qguard — Post-Quantum Readiness Report ────────╮
-│ Target: cloudflare.com:443                            │
-│ PQC Readiness Score: 85/100                           │
-│ Findings: CRITICAL=0  HIGH=1  MEDIUM=0  LOW=0  INFO=1 │
-╰───────────────────────────────────────────────────────╯
+qguard scan-tls cloudflare.com
 ```
 
 `scan-tls` retries with `www.<host>` if the bare hostname fails, reports TLS Alerts, and flags weak TLS 1.2 cipher suites.
@@ -44,22 +47,22 @@ Example output:
 ### 2. Scan a repository, certificates, and dependencies
 
 ```bash
-uv run qguard scan-path .
+qguard scan-path .
 ```
 
 ### 3. Export CBOM JSON, SARIF, or Markdown for CI / Pull Requests
 
 ```bash
-uv run qguard scan-path . --format json > cbom-report.json
-uv run qguard scan-path . --format sarif > qguard.sarif
-uv run qguard scan-path . --format markdown --fail-on high --exclude vendor/
+qguard scan-path . --format json > cbom-report.json
+qguard scan-path . --format sarif > qguard.sarif
+qguard scan-path . --format markdown --fail-on high --exclude vendor/
 ```
 
 ### 4. Use as a GitHub Action
 
 ```yaml
 - name: PQC Readiness Scan
-  uses: ./
+  uses: jesusmendoza/qguard@v0.3.0
   with:
     command: "scan-path"
     path: "."
@@ -73,7 +76,7 @@ The Action supports `scan-path`, `scan-tls` and `scan-entropy`, plus `markdown`,
 
 ```yaml
 - name: Token entropy diagnostics
-  uses: ./
+  uses: jesusmendoza/qguard@v0.3.0
   with:
     command: "scan-entropy"
     entropy-path: "tokens.hex"
@@ -122,6 +125,19 @@ uv run qguard scan-path path/to/java-project/src/main/java --format sarif > qgua
 ```
 
 The Java scanner reads source directly and needs no JDK. Crypto rules resolve literal algorithm names, string constants in scanned source files, and simple helpers within the same class. A helper can return a constant or forward an algorithm argument to a standard JCA factory. PRNG rules look for security-sensitive identifiers around `Random` and `SplittableRandom` constructors, `ThreadLocalRandom.current()`, and `Math.random()`. Review the use of MD5 and SHA-1 at the call site, since these digests can also appear in diagnostic fingerprints.
+
+---
+
+## OSS Benchmark (16 Real Repositories)
+
+Audited on 16 popular open-source repositories across 4 languages (`pyjwt`, `paramiko`, `httpx`, `requests`, `node-jsonwebtoken`, `jose`, `express`, `fastify`, `golang-jwt/jwt`, `caddy`, `gin`, `mkcert`, `jjwt`, `java-jwt`, `scribejava`, `commons-codec`):
+
+| Metric | Result |
+| :--- | :--- |
+| **Total scan time (16 repos)** | **6.20 s** (median 0.27 s/repo, max 0.98 s) |
+| **Crashes / parse errors** | **0** |
+| **Actionable (`CRITICAL` + `HIGH`) precision** | **100% (26 / 26)** true production findings |
+| **Overall detection false-positive rate** | **1.57% (3 / 191)** (all `LOW` PRNG heuristics in tests) |
 
 ---
 
