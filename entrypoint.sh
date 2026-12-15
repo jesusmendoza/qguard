@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The GitHub runner retains hyphens in INPUT_* names. Shell variable names
+# cannot contain them, so read those inputs from the process environment.
+# Keep underscore aliases for existing direct Docker invocations.
+read_input() {
+  local name="$1"
+  local fallback="INPUT_${name//-/_}"
+  printenv "INPUT_$name" || printf '%s' "${!fallback:-}"
+}
+
 COMMAND="${INPUT_COMMAND:-scan-path}"
 SCAN_PATH="${INPUT_PATH:-.}"
-TLS_HOST="${INPUT_TLS_HOST:-}"
+TLS_HOST="$(read_input TLS-HOST)"
 FORMAT="${INPUT_FORMAT:-markdown}"
-FAIL_ON="${INPUT_FAIL_ON:-}"
-COMMENT_PR="${INPUT_COMMENT_PR:-false}"
-GITHUB_TOKEN="${INPUT_GITHUB_TOKEN:-}"
-ENTROPY_PATH="${INPUT_ENTROPY_PATH:-}"
-ENTROPY_ENCODING="${INPUT_ENTROPY_ENCODING:-}"
-ENTROPY_FAIL_ON_DUPLICATES="${INPUT_ENTROPY_FAIL_ON_DUPLICATES:-false}"
-ENTROPY_REQUIRE_SAMPLES="${INPUT_ENTROPY_REQUIRE_SAMPLES:-}"
+FAIL_ON="$(read_input FAIL-ON)"
+COMMENT_PR="$(read_input COMMENT-PR)"
+GITHUB_TOKEN="$(read_input GITHUB-TOKEN)"
+ENTROPY_PATH="$(read_input ENTROPY-PATH)"
+ENTROPY_ENCODING="$(read_input ENTROPY-ENCODING)"
+ENTROPY_FAIL_ON_DUPLICATES="$(read_input ENTROPY-FAIL-ON-DUPLICATES)"
+ENTROPY_REQUIRE_SAMPLES="$(read_input ENTROPY-REQUIRE-SAMPLES)"
 
 # Backwards compatibility: tls-host used to select the TLS command implicitly.
 if [ "$COMMAND" = "scan-path" ] && [ -n "$TLS_HOST" ]; then
@@ -53,7 +62,13 @@ if [ "$COMMAND" = "scan-entropy" ]; then
   fi
 fi
 
-REPORT_FILE="/tmp/qguard-report.${FORMAT}"
+# GitHub maps the container working directory to the runner workspace.
+# A relative path works on both sides of the mount.
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  REPORT_FILE="$(mktemp "qguard-report-XXXXXXXX.$FORMAT")"
+else
+  REPORT_FILE="/tmp/qguard-report.$FORMAT"
+fi
 CMD_ARGS=("--format" "$FORMAT")
 
 if [ "$COMMAND" != "scan-entropy" ] && [ -n "$FAIL_ON" ]; then
@@ -89,11 +104,12 @@ set -e
 cat "$REPORT_FILE"
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  chmod 644 "$REPORT_FILE"
   echo "report-file=$REPORT_FILE" >> "$GITHUB_OUTPUT"
 fi
 
 if [ "$COMMENT_PR" = "true" ] && [ -n "$GITHUB_TOKEN" ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
-  python3 - "$REPORT_FILE" <<'PYEOF'
+  INPUT_GITHUB_TOKEN="$GITHUB_TOKEN" python3 -I - "$REPORT_FILE" <<'PYEOF'
 import json, os, sys, urllib.request
 
 report_path = sys.argv[1]

@@ -55,28 +55,31 @@ qguard scan-path .
 ```bash
 qguard scan-path . --format json > cbom-report.json
 qguard scan-path . --format sarif > qguard.sarif
-qguard scan-path . --format markdown --fail-on high --exclude vendor/
+qguard scan-path . --format markdown --fail-on HIGH --exclude vendor/
 ```
 
 ### 4. Use as a GitHub Action
 
 ```yaml
 - name: PQC Readiness Scan
-  uses: jesusmendoza/qguard@v0.3.0
+  id: scan
+  uses: jesusmendoza/qguard@v0.3.1
   with:
     command: "scan-path"
     path: "."
-    format: "sarif"
+    format: "markdown"
     fail-on: "HIGH"
     comment-pr: "true"
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
+Subsequent steps can read the report from `${{ steps.scan.outputs.report-file }}` relative to the workspace. Use `format: "markdown"` for PR comments.
+
 The Action supports `scan-path`, `scan-tls` and `scan-entropy`, plus `markdown`, `json`, `terminal` and `sarif` reports. For token diagnostics:
 
 ```yaml
 - name: Token entropy diagnostics
-  uses: jesusmendoza/qguard@v0.3.0
+  uses: jesusmendoza/qguard@v0.3.1
   with:
     command: "scan-entropy"
     entropy-path: "tokens.hex"

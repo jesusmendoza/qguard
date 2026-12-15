@@ -20,3 +20,23 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run pytest -q
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create synthetic token batch
+        run: printf '0000\n0001\n0002\n' > tokens.hex
+      - uses: ./
+        id: scan
+        with:
+          command: scan-entropy
+          entropy-path: tokens.hex
+          entropy-encoding: hex
+          entropy-require-samples: "3"
+          entropy-fail-on-duplicates: "true"
+          format: json
+      - name: Read the container report from the runner
+        env:
+          REPORT: ${{ steps.scan.outputs.report-file }}
+        run: jq -e '.token_count == 3 and .unique_token_count == 3 and .policy_failures == []' "$REPORT"
